@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="GboardなどのOSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン。フリック入力・かな・ABC・記号レイアウト搭載。">
+  <meta name="theme-color" content="#4f46e5">
+  <title>JibunKey Search — 独立キーボード検索エンジン</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="30" height="30" role="img" aria-label="">
+          <rect x="3" y="10" width="42" height="28" rx="6" fill="#4f46e5"/>
+          <g fill="#fff">
+            <circle cx="11" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/><circle cx="27" cy="19" r="2.4"/><circle cx="35" cy="19" r="2.4"/>
+            <circle cx="11" cy="27" r="2.4"/><circle cx="19" cy="27" r="2.4"/><circle cx="27" cy="27" r="2.4"/><circle cx="35" cy="27" r="2.4"/>
+            <rect x="13" y="33" width="22" height="3" rx="1.5"/>
+          </g>
+        </svg>
+      </span>
+      <div>
+        <strong>JibunKey Search</strong>
+        <small>独立キーボード検索エンジン</small>
+      </div>
+    </div>
+    <nav class="top-actions">
+      <span class="badge">⌨ OSキーボード不要</span>
+      <button type="button" id="helpBtn" class="ghost-btn">使い方</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Gboardなしで<br>検索できる。</h1>
+      <p>
+        このページのキーボードだけで文字を打てます。
+        スマホのOSキーボード（Gboardなど）は呼び出しません（<code>inputmode="none"</code>）。
+        物理キーボードもそのまま使えます。
+      </p>
+    </section>
+
+    <!-- 検索ボックス -->
+    <section class="search-panel" aria-label="検索">
+      <form id="searchForm" class="search-box" autocomplete="off">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <!-- inputmode="none" が独立キーボードの鍵: 仮想キーボードを出さず、物理キーボードは動作する -->
+        <input id="q" type="text" inputmode="none" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+               placeholder="下のキーボードで入力して検索…" aria-label="検索ワード" enterkeyhint="search">
+        <button type="button" id="clearBtn" class="clear-btn" aria-label="検索ワードを消去" hidden>✕</button>
+        <button type="submit" class="search-btn">検索</button>
+      </form>
+      <ul id="suggestions" class="suggestions" hidden role="listbox" aria-label="候補"></ul>
+
+      <div class="search-options">
+        <label class="switch-row">
+          <input type="checkbox" id="independentToggle" checked>
+          <span class="switch" aria-hidden="true"></span>
+          <span><strong>OSキーボードを出さない</strong><small>（独立キーボードを使う / 物理キーボードは可）</small></span>
+        </label>
+        <label class="engine-label">外部検索
+          <select id="externalEngine" aria-label="外部検索エンジン">
+            <option value="duckduckgo" selected>DuckDuckGo</option>
+            <option value="google">Google</option>
+            <option value="bing">Bing</option>
+            <option value="yahoo">Yahoo! JAPAN</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="chips-block">
+        <div class="chips-row" id="historyRow" hidden>
+          <span class="chips-label">最近の検索</span>
+          <span id="historyChips"></span>
+          <button type="button" id="clearHistoryBtn" class="link-btn">履歴を消す</button>
+        </div>
+        <div class="chips-row">
+          <span class="chips-label">試してみる</span>
+          <span id="sampleChips">
+            <button type="button" class="chip" data-q="猫">猫</button>
+            <button type="button" class="chip" data-q="東京">東京</button>
+            <button type="button" class="chip" data-q="フリック入力">フリック入力</button>
+            <button type="button" class="chip" data-q="Hello">Hello</button>
+            <button type="button" class="chip" data-q="2026">2026</button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 独立キーボード -->
+    <section class="keyboard-panel" id="keyboardPanel" aria-label="独立キーボード">
+      <div class="keyboard-head">
+        <div class="layout-tabs" role="tablist" aria-label="キーボードレイアウト">
+          <button type="button" role="tab" data-layout="flick" class="active">フリック</button>
+          <button type="button" role="tab" data-layout="kana">かな</button>
+          <button type="button" role="tab" data-layout="abc">ABC</button>
+          <button type="button" role="tab" data-layout="123">123・記号</button>
+        </div>
+        <div class="keyboard-tools">
+          <label>サイズ
+            <select id="kbSize" aria-label="キーボードサイズ">
+              <option value="s">小</option>
+              <option value="m" selected>中</option>
+              <option value="l">大</option>
+            </select>
+          </label>
+          <button type="button" id="kbCollapseBtn" class="ghost-btn" aria-expanded="true">閉じる ⌄</button>
+        </div>
+      </div>
+
+      <div id="keyboardWrap" class="keyboard-wrap size-m">
+        <div id="keyboard" class="keyboard"></div>
+        <div id="flickPreview" class="flick-preview" hidden></div>
+        <div id="flickChooser" class="flick-chooser" hidden role="dialog" aria-label="文字の候補"></div>
+      </div>
+      <p class="kb-help" id="kbHelp">
+        フリック：<strong>タップ＝真ん中</strong> / <strong>上下左右にフリック</strong>＝その方向の文字 / <strong>長押し</strong>＝候補一覧
+      </p>
+    </section>
+    <div id="kbMiniBar" class="kb-mini" hidden>
+      <button type="button" id="kbOpenBtn" class="open-kb-btn">⌨ キーボードを開く</button>
+    </div>
+
+    <!-- 結果 -->
+    <section id="resultsSection" class="results-section" hidden aria-label="検索結果">
+      <div class="results-head">
+        <h2 id="resultsTitle">検索結果</h2>
+        <div class="result-tabs" role="tablist" aria-label="結果の種類">
+          <button type="button" data-filter="all" class="active">すべて</button>
+          <button type="button" data-filter="wiki-ja">Wikipedia日本語</button>
+          <button type="button" data-filter="wiki-en">Wikipedia English</button>
+          <button type="button" data-filter="ddg">DuckDuckGo</button>
+          <button type="button" data-filter="web" id="webTabBtn">ウェブで開く</button>
+        </div>
+      </div>
+      <p id="resultsStatus" class="results-status" role="status"></p>
+      <div id="results" class="results"></div>
+      <div id="webLinks" class="web-links"></div>
+    </section>
+
+    <section class="about-grid">
+      <article>
+        <h3>仕組み</h3>
+        <p>検索欄は <code>inputmode="none"</code> でOSの仮想キーボードを抑止し、ページ内のキーボードがカーソル位置へ直接文字を挿入します。だから端末・OS・入力アプリを替えても、同じキーボードで入力できます。</p>
+      </article>
+      <article>
+        <h3>検索について</h3>
+        <p>Wikipedia日本語版／英語版（MediaWiki API）とDuckDuckGo Instant Answerをサイト内で表示し、あわせてGoogle・Bing・Yahoo! JAPANへの検索リンクを出します。APIキーは不要で、検索履歴は端末内（localStorage）だけに保存されます。</p>
+      </article>
+      <article>
+        <h3>プライバシー</h3>
+        <p>トラッキングなし。検索ワードは検索先APIへの問い合わせ以外に送信されません。履歴はブラウザの中だけです。</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>JibunKey Search — 独立キーボード検索エンジン</span>
+    <span>静的サイト（GitHub Pages対応）/ MIT License</span>
+  </footer>
+
+  <dialog id="helpDialog" class="help-dialog">
+    <h2>使い方</h2>
+    <h3>フリック入力</h3>
+    <ul>
+      <li>キーを<strong>タップ</strong>すると真ん中の文字（例：あ行なら「あ」）。</li>
+      <li>キーを<strong>上下左右にフリック</strong>すると、その方向の文字（あ→い→う→え→お）。</li>
+      <li><strong>長押し</strong>すると候補が一覧で出るので、選ぶだけでも打てます（PCのマウスでも可）。</li>
+      <li>「゛゜」は直前の文字に追加（か→が、は→ば→ぱ）。「小」は直前を小書き（つ→っ、や→ゃ）。</li>
+    </ul>
+    <h3>その他のレイアウト</h3>
+    <ul>
+      <li><strong>かな</strong>：五十音順に並んだタップ入力。</li>
+      <li><strong>ABC</strong>：英語QWERTY（↑で大文字、もう一度で固定）。</li>
+      <li><strong>123・記号</strong>：数字と記号。</li>
+    </ul>
+    <h3>OSキーボードとの関係</h3>
+    <p>初期設定では検索欄に <code>inputmode="none"</code> を付けてOSキーボードを出しません。Gboardなどを普段使いに戻したい場合は「OSキーボードを出さない」のチェックを外してください。物理キーボード／Bluetoothキーボードはどちらの設定でも使えます。</p>
+    <form method="dialog"><button class="search-btn" autofocus>閉じる</button></form>
+  </dialog>
+
+  <script src="keyboard.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

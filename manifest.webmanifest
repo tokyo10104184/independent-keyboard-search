@@ -1,0 +1,14 @@
+{
+  "name": "JibunKey Search — 独立キーボード検索エンジン",
+  "short_name": "JibunKey検索",
+  "description": "OSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "theme_color": "#4f46e5",
+  "background_color": "#f4f5fb",
+  "lang": "ja",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
