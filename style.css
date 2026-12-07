@@ -64,6 +64,18 @@ select{font:inherit;border:1px solid var(--key-line);border-radius:9px;padding:6
 .chip:hover{border-color:var(--accent);color:var(--accent);background:#eef2ff}
 .link-btn{border:0;background:none;color:#dc2626;font-size:.82rem;text-decoration:underline}
 
+/* Web検索API設定 (BYOK) */
+.api-settings{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#f8f9ff;padding:10px 14px}
+.api-settings summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:.92rem}
+.api-settings-body{display:grid;gap:10px;margin-top:12px}
+.api-settings-body label{display:grid;gap:5px;font-size:.88rem;font-weight:700;color:var(--muted)}
+.api-settings-body input{font:inherit;font-weight:400;border:1px solid var(--key-line);border-radius:9px;padding:9px 10px;background:#fff;color:var(--ink);width:100%}
+.api-note{margin:0;color:var(--muted);font-size:.82rem;line-height:1.65}
+.api-note a{color:var(--accent)}
+.api-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.api-status{color:var(--muted);font-size:.85rem}
+@media (prefers-color-scheme:dark){.api-settings{background:#171730}.api-settings-body input{background:#1b1b2e}}
+
 /* keyboard */
 .keyboard-panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
   padding:14px;margin-top:16px}

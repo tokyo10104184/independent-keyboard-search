@@ -27,12 +27,36 @@ GboardなどのOSキーボードに頼らず、**サイト内の独立キーボ�
 - **外部検索リンク**: DuckDuckGo / Google / Bing / Yahoo! JAPAN / Wikipedia検索 へワンクリック
 - 入力中の**サジェスト**（Wikipedia OpenSearch）、最近の検索履歴（端末内 localStorage のみ）、`?q=` のURL共有対応
 - APIキー不要・ビルド不要・外部ライブラリ不使用（素のHTML/CSS/JSのみ）
+- 任意で **Web検索API（BYOK）** を設定可能：Exa / Google Custom Search / Brave（プロキシ経由）/ SearXNG の結果をサイト内で直接表示（下記参照）
 
 ## 使い方（ローマ字変換）
 - 英語キーボードで `neko` と打つ → 「ねこ」
 - `kyou` → 「きょう」、`gakkou` → 「がっこう」、`chotto` → 「ちょっと」、`sensei` → 「せんせい」
 - 変換中の綴りはキーボード上に表示されます。スペース／検索／記号キーで確定し、`n` だけ残った場合は「ん」になります
 - 英語の単語（Hello等）をそのまま入れたいときは「ローマ字変換OFF」に切り替え（設定は端末内に保存）
+
+## Web検索APIで「完全独立」検索（BYOK）
+
+GoogleやBingの公式検索APIは2026年時点で新規受付が終了しているため（Google Custom Search APIは既存顧客のみ・2027年1月終了予定、Bing Web Search APIは終了済み）、「運営者のキーを公開サイトに埋め込む」方式はできません（キーが漏れて全員分で無料枠が尽き、課金リスクも出ます）。代わりに、**利用者本人のキー・プロキシ・インスタンスを使うBYOK（Bring Your Own Key）方式**を実装しています。設定は検索パネルの「🔑 Web検索APIを設定する」から行い、キーはそのブラウザのlocalStorageにだけ保存されます（リポジトリやサーバーには送られません）。同じ検索結果は6時間キャッシュされ、無料枠を消費しません。
+
+| プロバイダ | 無料枠（2026年12月時点） | ブラウザ直叩き | 備考 |
+|---|---|---|---|
+| Exa Search | Starterで月$10クレジット（検索 約$4〜7/1000件 ≒ 月1400〜2500件）、支払い方法不要 | ○（CORS対応を確認） | いちばん手軽 |
+| Google Custom Search | 既存顧客のみ 無料100件/日（2027年1月終了予定） | ○ | 新規取得不可 |
+| Brave Search | 月$5クレジット（$5/1000件 ≒ 1000件/月） | ×（CORSヘッダなし） | 下記のプロキシ経由で利用 |
+| SearXNG | 自分のインスタンスなら無制限 | インスタンス設定次第 | `format=json`＋CORS有効化が必要 |
+
+### Brave の完全独立検索（プロキシ / Cloudflare Worker無料枠）
+
+Brave Search APIはCORSヘッダを返さないためブラウザから直接呼べません。同梱の [`proxy/worker.js`](proxy/worker.js) は、キーをサーバー側の秘密情報として保持して中継する小さなCloudflare Workersプロキシです（Workers無料枠で運用可能。同じ検索は6時間キャッシュ）。
+
+1. Cloudflareダッシュボードで **Workers & Pages → Create → Worker** を作成し、`proxy/worker.js` の内容を貼り付けてデプロイ
+2. **Settings → Variables and Secrets** に `BRAVE_API_KEY`（Secret）と `ALLOWED_ORIGIN`（例: `https://tokyo10104184.github.io`）を設定
+3. 発行されたWorker URLを、JibunKey Search の「Web検索APIを設定 → Brave Search（プロキシ経由）→ プロキシURL」に貼る
+
+wranglerを使う場合: `npx wrangler secret put BRAVE_API_KEY` の後 `npx wrangler deploy proxy/worker.js`。
+
+> プロキシのURLを公開してもキーはWorker側にしか存在しません。ただしプロキシ自体を公開すると他人の検索でBraveの無料枠（月≒1000件）を消費され得るため、個人利用では `ALLOWED_ORIGIN` を自分のサイトに限定してください。
 
 ## ローカルで動かす
 
@@ -60,6 +84,7 @@ style.css    デザイン（ダークモード対応）
 keyboard.js  独立キーボード本体（ABC・ローマ字変換/かな/記号、濁点・小書き変換）
 app.js       検索API・サジェスト・履歴・入力欄制御
 icon.svg / manifest.webmanifest   PWA用アイコン・マニフェスト
+proxy/worker.js  Brave用Cloudflare Workerプロキシ（任意・完全独立検索用）
 ```
 
 ## プライバシー

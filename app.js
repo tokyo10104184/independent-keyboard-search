@@ -39,6 +39,234 @@
   }
   var prefs = loadPrefs();
 
+  /* ---------- Web検索API（BYOK: 自分のキー/URLをブラウザ内だけに保存） ---------- */
+  var API_STORAGE_KEY = 'jibunkey:searchApi';
+  var API_CACHE_KEY = 'jibunkey:apiCache';
+  var API_CACHE_TTL = 6 * 3600 * 1000; // 同じ検索を6時間キャッシュして無料枠を節約
+  var apiProviderSel = document.getElementById('apiProvider');
+  var apiKeyInput = document.getElementById('apiKey');
+  var apiKeyLabel = document.getElementById('apiKeyLabel');
+  var apiKeyRow = document.getElementById('apiKeyRow');
+  var cxInput = document.getElementById('googleCx');
+  var cxRow = document.getElementById('cxRow');
+  var endpointInput = document.getElementById('apiEndpoint');
+  var endpointLabel = document.getElementById('endpointLabel');
+  var endpointRow = document.getElementById('endpointRow');
+  var apiNoteEl = document.getElementById('apiNote');
+  var apiStatusEl = document.getElementById('apiStatus');
+  var apiClearBtn = document.getElementById('apiClearBtn');
+  var apiTabBtn = document.getElementById('apiTabBtn');
+
+  var API_PROVIDERS = {
+    exa: {
+      name: 'Exa検索', keyLabel: 'Exa APIキー',
+      note: 'Starterプランは月$10クレジット無料（検索 約$4〜7/1000件 ≒ 月1400〜2500件、支払い方法不要）。ブラウザから直接呼べます。同じ検索は6時間キャッシュされます。',
+      link: 'https://dashboard.exa.ai/api-keys', linkText: 'ExaのAPIキーを取得'
+    },
+    google: {
+      name: 'Google検索', keyLabel: 'Google APIキー',
+      note: 'Custom Search JSON APIは新規受付終了・既存顧客のみ（無料100件/日、2027年1月終了予定）。既にAPIキーと検索エンジンID（cx）をお持ちの方だけ設定してください。',
+      link: 'https://developers.google.com/custom-search/v1/overview', linkText: 'Google公式ドキュメント'
+    },
+    braveproxy: {
+      name: 'Brave検索', endpointLabel: 'プロキシURL',
+      note: 'Brave APIはブラウザ直叩き用のCORSヘッダを返さないため、同梱の proxy/worker.js を自分のCloudflare WorkerにデプロイしてそのURLを指定してください（BraveのキーはWorker側の秘密情報に保持）。',
+      link: 'https://github.com/tokyo10104184/independent-keyboard-search#brave-の完全独立検索プロキシcloudflare-worker無料枠', linkText: 'プロキシのデプロイ手順（README）'
+    },
+    searxng: {
+      name: 'SearXNG検索', endpointLabel: 'SearXNGインスタンスURL',
+      note: '自分で立てたSearXNG（format=json とCORSを有効にしたもの）のURLを指定してください。キー不要で、枠の心配もありません。',
+      link: '', linkText: ''
+    }
+  };
+
+  function loadApiSettings() {
+    try { return JSON.parse(localStorage.getItem(API_STORAGE_KEY)) || { provider: 'none' }; }
+    catch (e) { return { provider: 'none' }; }
+  }
+  var apiSettings = loadApiSettings();
+
+  function saveApiSettings() {
+    try { localStorage.setItem(API_STORAGE_KEY, JSON.stringify(apiSettings)); } catch (e) {}
+  }
+  function apiConfigured() {
+    var p = apiSettings.provider;
+    if (p === 'exa') return !!apiSettings.key;
+    if (p === 'google') return !!(apiSettings.key && apiSettings.cx);
+    if (p === 'braveproxy' || p === 'searxng') return !!apiSettings.endpoint;
+    return false;
+  }
+  function refreshApiTab() {
+    if (!apiTabBtn) return;
+    var on = apiConfigured();
+    apiTabBtn.hidden = !on;
+    if (on && API_PROVIDERS[apiSettings.provider]) {
+      apiTabBtn.textContent = API_PROVIDERS[apiSettings.provider].name;
+    }
+  }
+  function syncApiSettingsUI() {
+    var p = apiSettings.provider || 'none';
+    var def = API_PROVIDERS[p];
+    if (apiProviderSel) apiProviderSel.value = p;
+    if (apiKeyInput) apiKeyInput.value = apiSettings.key || '';
+    if (cxInput) cxInput.value = apiSettings.cx || '';
+    if (endpointInput) endpointInput.value = apiSettings.endpoint || '';
+    if (apiKeyRow) apiKeyRow.hidden = !(p === 'exa' || p === 'google');
+    if (apiKeyLabel && def) apiKeyLabel.textContent = def.keyLabel || 'APIキー';
+    if (cxRow) cxRow.hidden = p !== 'google';
+    if (endpointRow) endpointRow.hidden = !(p === 'braveproxy' || p === 'searxng');
+    if (endpointLabel && def) endpointLabel.textContent = def.endpointLabel || 'URL';
+    if (apiNoteEl) {
+      apiNoteEl.innerHTML = '';
+      if (def) {
+        apiNoteEl.appendChild(document.createTextNode(def.note + ' '));
+        if (def.link) {
+          var a = document.createElement('a');
+          a.href = def.link;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = def.linkText + ' ↗';
+          apiNoteEl.appendChild(a);
+        }
+      } else {
+        apiNoteEl.textContent = 'GoogleやBingの公式検索APIは新規受付が終了しているため、現在新規取得できるのはExa等です。設定しなくてもWikipedia＋DuckDuckGoで検索できます。';
+      }
+    }
+    refreshApiTab();
+  }
+  function readApiFields(showStatus) {
+    apiSettings = {
+      provider: apiProviderSel ? apiProviderSel.value : 'none',
+      key: apiKeyInput ? apiKeyInput.value.trim() : '',
+      cx: cxInput ? cxInput.value.trim() : '',
+      endpoint: endpointInput ? endpointInput.value.trim().replace(/\/+$/, '') : ''
+    };
+    saveApiSettings();
+    syncApiSettingsUI();
+    if (showStatus && apiStatusEl) {
+      apiStatusEl.textContent = apiSettings.provider === 'none'
+        ? 'API検索はOFFです（Wikipedia＋DuckDuckGo）。'
+        : (apiConfigured() ? '保存しました（このブラウザ内のみ・検索は6時間キャッシュ）' : '未設定：必要な項目が揃っていません。');
+    }
+  }
+  if (apiProviderSel) apiProviderSel.addEventListener('change', function () { readApiFields(true); });
+  [apiKeyInput, cxInput, endpointInput].forEach(function (el) {
+    if (el) el.addEventListener('change', function () { readApiFields(true); });
+  });
+  if (apiClearBtn) apiClearBtn.addEventListener('click', function () {
+    apiSettings = { provider: 'none' };
+    try { localStorage.removeItem(API_STORAGE_KEY); } catch (e) {}
+    syncApiSettingsUI();
+    if (apiStatusEl) apiStatusEl.textContent = '設定を消去しました。';
+  });
+
+  function apiCacheGet(provider, q) {
+    try {
+      var cache = JSON.parse(localStorage.getItem(API_CACHE_KEY)) || {};
+      var entry = cache[provider + ':' + q];
+      if (entry && (Date.now() - entry.ts) < API_CACHE_TTL) return entry.items;
+    } catch (e) {}
+    return null;
+  }
+  function apiCachePut(provider, q, items) {
+    try {
+      var cache = JSON.parse(localStorage.getItem(API_CACHE_KEY)) || {};
+      cache[provider + ':' + q] = { ts: Date.now(), items: items };
+      var keys = Object.keys(cache);
+      if (keys.length > 60) {
+        keys.sort(function (a, b) { return cache[a].ts - cache[b].ts; });
+        keys.slice(0, keys.length - 60).forEach(function (k) { delete cache[k]; });
+      }
+      localStorage.setItem(API_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) {}
+  }
+  function stripHtml(s) {
+    if (!s) return '';
+    return String(s).replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
+  }
+  function formatApiError(err, providerName) {
+    if (err && err.status === 401 || err && err.status === 403) {
+      return providerName + ' API HTTP ' + err.status + '：キーや設定（ID/URL）が正しいか確認してください。';
+    }
+    if (err && err.status === 429) return providerName + ' API HTTP 429：無料枠の上限に達した可能性があります。';
+    if (err && err.status === 402) return providerName + ' API HTTP 402：クレジット不足の可能性があります。';
+    if (err && err.status) return providerName + ' API HTTP ' + err.status + ' エラー。';
+    return providerName + ' APIに接続できませんでした（ネットワーク／CORS／プロキシURLを確認）。';
+  }
+  function apiSearchSafe(q) {
+    if (!apiConfigured()) return Promise.resolve({ items: [], error: null });
+    var provider = apiSettings.provider;
+    var providerName = (API_PROVIDERS[provider] || { name: 'Web検索' }).name;
+    var cached = apiCacheGet(provider, q);
+    if (cached) return Promise.resolve({ items: cached, error: null });
+
+    function checkOk(r) {
+      if (r.ok) return r.json();
+      var e = new Error('HTTP ' + r.status);
+      e.status = r.status;
+      throw e;
+    }
+    var req;
+    if (provider === 'exa') {
+      req = fetch('https://api.exa.ai/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiSettings.key },
+        body: JSON.stringify({ query: q, type: 'instant', numResults: 10 })
+      }).then(checkOk).then(function (d) {
+        return (d.results || []).map(function (r) {
+          return {
+            title: r.title || r.url, url: r.url,
+            extract: stripHtml(r.text || r.snippet || r.summary || (r.highlights ? r.highlights.join(' ') : '')),
+            thumb: ''
+          };
+        });
+      });
+    } else if (provider === 'google') {
+      var gurl = 'https://www.googleapis.com/customsearch/v1?' + new URLSearchParams({
+        key: apiSettings.key, cx: apiSettings.cx, q: q, num: '10', hl: 'ja'
+      }).toString();
+      req = fetch(gurl).then(checkOk).then(function (d) {
+        return (d.items || []).map(function (it) {
+          var pm = it.pagemap || {};
+          var th = (pm.cse_thumbnail && pm.cse_thumbnail[0] && pm.cse_thumbnail[0].src) ||
+            (pm.thumbnail && pm.thumbnail[0] && pm.thumbnail[0].src) || '';
+          return { title: it.title || it.link, url: it.link, extract: stripHtml(it.snippet || ''), thumb: th };
+        });
+      });
+    } else if (provider === 'braveproxy') {
+      req = fetch(apiSettings.endpoint + '/?q=' + encodeURIComponent(q)).then(checkOk).then(function (d) {
+        var results = (d.web && d.web.results) || [];
+        return results.map(function (r) {
+          return {
+            title: r.title || r.url, url: r.url,
+            extract: stripHtml(r.description || ''),
+            thumb: (r.thumbnail && r.thumbnail.src) || ''
+          };
+        });
+      });
+    } else { // searxng
+      var surl = apiSettings.endpoint + '/search?q=' + encodeURIComponent(q) + '&format=json&language=ja';
+      req = fetch(surl).then(checkOk).then(function (d) {
+        return (d.results || []).map(function (r) {
+          return {
+            title: r.title || r.url, url: r.url,
+            extract: stripHtml(r.content || ''),
+            thumb: (r.thumbnail && r.thumbnail.indexOf('http') === 0) ? r.thumbnail : ''
+          };
+        });
+      });
+    }
+    return req.then(function (items) {
+      items = items.filter(function (it) { return it && it.url && it.title; });
+      apiCachePut(provider, q, items);
+      return { items: items, error: null };
+    }).catch(function (err) {
+      return { items: [], error: formatApiError(err, providerName) };
+    });
+  }
+
   /* ---------- 入力欄（カーソル位置への挿入） ---------- */
   function focusInput() {
     // preventScroll: キーボード操作で画面が飛ばないようにする
@@ -335,10 +563,17 @@
         count++;
       }
     }
-    if (currentFilter === 'all') { addDdg(); addWiki(lastResults.wikiJa, 'Wikipedia 日本語版'); addWiki(lastResults.wikiEn, 'Wikipedia English'); }
+    function addApi() {
+      (lastResults.api || []).forEach(function (item) {
+        resultsEl.appendChild(resultCard(item, lastResults.apiName || 'Web検索API'));
+        count++;
+      });
+    }
+    if (currentFilter === 'all') { addApi(); addDdg(); addWiki(lastResults.wikiJa, 'Wikipedia 日本語版'); addWiki(lastResults.wikiEn, 'Wikipedia English'); }
     else if (currentFilter === 'wiki-ja') addWiki(lastResults.wikiJa, 'Wikipedia 日本語版');
     else if (currentFilter === 'wiki-en') addWiki(lastResults.wikiEn, 'Wikipedia English');
     else if (currentFilter === 'ddg') addDdg();
+    else if (currentFilter === 'api') addApi();
 
     if (currentFilter === 'web') {
       resultsStatus.textContent = '下のリンクから各検索エンジンで結果を開けます。';
@@ -348,6 +583,9 @@
       resultsStatus.textContent = count > 0
         ? '「' + q + '」の結果：' + count + '件（外部リンクは新しいタブで開きます）'
         : '「' + q + '」の結果は見つかりませんでした。下の外部検索リンクをお試しください。';
+      if (lastResults.apiError) {
+        resultsStatus.textContent += ' ' + lastResults.apiError + ' Wikipedia等の結果を表示しています。';
+      }
     }
     if (count === 0 && currentFilter !== 'web') {
       var empty = el('div', 'empty-box');
@@ -428,13 +666,18 @@
     Promise.allSettled([
       wikiSearch('ja', q),
       /[A-Za-z]/.test(q) ? wikiSearch('en', q) : Promise.resolve([]),
-      ddgSearch(q)
+      ddgSearch(q),
+      apiSearchSafe(q)
     ]).then(function (settled) {
+      var apiRes = settled[3].status === 'fulfilled' ? settled[3].value : { items: [], error: null };
       lastResults = {
         query: q,
         wikiJa: settled[0].status === 'fulfilled' ? settled[0].value : [],
         wikiEn: settled[1].status === 'fulfilled' ? settled[1].value : [],
-        ddg: settled[2].status === 'fulfilled' ? settled[2].value : null
+        ddg: settled[2].status === 'fulfilled' ? settled[2].value : null,
+        api: apiRes.items || [],
+        apiError: apiRes.error || null,
+        apiName: apiConfigured() ? (API_PROVIDERS[apiSettings.provider] || {}).name : null
       };
       renderResults();
     });
@@ -466,6 +709,7 @@
   applyIndependent(prefs.independent !== false);
   if (prefs.engine && ENGINES[prefs.engine]) externalEngineSel.value = prefs.engine;
   applyKbSize(['s', 'm', 'l'].indexOf(prefs.kbSize) !== -1 ? prefs.kbSize : 'm');
+  syncApiSettingsUI();
   renderHistory();
   onInputChanged();
 

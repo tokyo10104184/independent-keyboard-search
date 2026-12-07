@@ -89,6 +89,36 @@
           </span>
         </div>
       </div>
+
+      <!-- Web検索API（BYOK: 自分のキー/プロキシで完全独立検索） -->
+      <details id="apiSettings" class="api-settings">
+        <summary>🔑 Web検索APIを設定する（任意・自分のキーで Google系/Brave系の結果を直接表示）</summary>
+        <div class="api-settings-body">
+          <label>プロバイダ
+            <select id="apiProvider" aria-label="Web検索APIプロバイダ">
+              <option value="none" selected>使わない（Wikipedia＋DuckDuckGoのみ）</option>
+              <option value="exa">Exa Search（無料枠あり・ブラウザ直叩き可）</option>
+              <option value="google">Google Custom Search（既存顧客のみ）</option>
+              <option value="braveproxy">Brave Search（自分のプロキシ経由）</option>
+              <option value="searxng">SearXNG（自分のインスタンス）</option>
+            </select>
+          </label>
+          <label id="apiKeyRow"><span id="apiKeyLabel">APIキー</span>
+            <input type="password" id="apiKey" autocomplete="off" placeholder="このブラウザ内にだけ保存されます">
+          </label>
+          <label id="cxRow" hidden>検索エンジンID（cx）
+            <input type="text" id="googleCx" autocomplete="off" placeholder="Programmable Search Engine の検索エンジンID">
+          </label>
+          <label id="endpointRow" hidden><span id="endpointLabel">URL</span>
+            <input type="url" id="apiEndpoint" autocomplete="off" placeholder="https://…">
+          </label>
+          <p class="api-note" id="apiNote"></p>
+          <div class="api-actions">
+            <button type="button" id="apiClearBtn" class="ghost-btn">設定を消す</button>
+            <span id="apiStatus" class="api-status" role="status"></span>
+          </div>
+        </div>
+      </details>
     </section>
 
     <!-- 独立キーボード -->
@@ -133,6 +163,7 @@
           <button type="button" data-filter="wiki-ja">Wikipedia日本語</button>
           <button type="button" data-filter="wiki-en">Wikipedia English</button>
           <button type="button" data-filter="ddg">DuckDuckGo</button>
+          <button type="button" data-filter="api" id="apiTabBtn" hidden>Web検索</button>
           <button type="button" data-filter="web" id="webTabBtn">ウェブで開く</button>
         </div>
       </div>
@@ -148,7 +179,7 @@
       </article>
       <article>
         <h3>検索について</h3>
-        <p>Wikipedia日本語版／英語版（MediaWiki API）とDuckDuckGo Instant Answerをサイト内で表示し、あわせてGoogle・Bing・Yahoo! JAPANへの検索リンクを出します。APIキーは不要で、検索履歴は端末内（localStorage）だけに保存されます。</p>
+        <p>Wikipedia日本語版／英語版（MediaWiki API）とDuckDuckGo Instant Answerをサイト内で表示し、あわせてGoogle・Bing・Yahoo! JAPANへの検索リンクを出します。さらに「Web検索APIを設定」から、Exa／Google Custom Search／Brave（プロキシ経由）／SearXNG を自分のキー・URLで指定すると、ウェブ検索結果もサイト内で直接表示できます（キーはブラウザ内だけに保存）。</p>
       </article>
       <article>
         <h3>プライバシー</h3>
