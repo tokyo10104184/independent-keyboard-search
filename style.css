@@ -16,7 +16,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .topbar{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:12px;
   padding:10px 16px;background:rgba(255,255,255,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px}
-.brand strong{display:block;font-size:1.05rem;letter-spacing:.02em}
+.brand strong{display:block;font-size:clamp(.98rem,3.6vw,1.08rem);letter-spacing:.02em;line-height:1.3}
 .brand small{display:block;color:var(--muted);font-size:.75rem}
 .top-actions{display:flex;align-items:center;gap:8px}
 .badge{background:#eef2ff;color:var(--accent);border:1px solid #c7d2fe;border-radius:999px;padding:5px 10px;font-size:.78rem;font-weight:700;white-space:nowrap}
@@ -147,6 +147,7 @@ select{font:inherit;border:1px solid var(--key-line);border-radius:9px;padding:6
 
 @media (max-width:560px){
   .badge{display:none}
+  .brand-mark{display:none}
   .search-btn{padding:12px 18px}
   #q{font-size:1.1rem}
   .result-card img{width:64px;height:64px}

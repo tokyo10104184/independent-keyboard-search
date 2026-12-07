@@ -1,7 +1,7 @@
 {
-  "name": "JibunKey Search — 独立キーボード検索エンジン",
-  "short_name": "JibunKey検索",
-  "description": "OSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン",
+  "name": "インディペンデントキーボードサーチ東京",
+  "short_name": "キーボード東京検索",
+  "description": "インディペンデントキーボードサーチ東京。OSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

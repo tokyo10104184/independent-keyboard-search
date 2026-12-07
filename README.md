@@ -1,6 +1,6 @@
-# JibunKey Search — 独立キーボード検索エンジン
+# インディペンデントキーボードサーチ東京（Independent Keyboard Search Tokyo）
 
-GboardなどのOSキーボードに頼らず、**サイト内の独立キーボードだけで入力して検索できる**検索エンジン（静的サイト）です。
+**インディペンデントキーボードサーチ東京**は、GboardなどのOSキーボードに頼らず、**サイト内の独立キーボードだけで入力して検索できる**検索エンジン（静的サイト）です。
 
 🔗 デモ（GitHub Pages）: https://tokyo10104184.github.io/independent-keyboard-search/
 
@@ -52,7 +52,7 @@ Brave Search APIはCORSヘッダを返さないためブラウザから直接呼
 
 1. Cloudflareダッシュボードで **Workers & Pages → Create → Worker** を作成し、`proxy/worker.js` の内容を貼り付けてデプロイ
 2. **Settings → Variables and Secrets** に `BRAVE_API_KEY`（Secret）と `ALLOWED_ORIGIN`（例: `https://tokyo10104184.github.io`）を設定
-3. 発行されたWorker URLを、JibunKey Search の「Web検索APIを設定 → Brave Search（プロキシ経由）→ プロキシURL」に貼る
+3. 発行されたWorker URLを、インディペンデントキーボードサーチ東京の「Web検索APIを設定 → Brave Search（プロキシ経由）→ プロキシURL」に貼る
 
 wranglerを使う場合: `npx wrangler secret put BRAVE_API_KEY` の後 `npx wrangler deploy proxy/worker.js`。
 

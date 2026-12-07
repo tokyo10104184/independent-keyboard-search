@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tokyo10104184.github.io/independent-keyboard-search/sitemap.xml

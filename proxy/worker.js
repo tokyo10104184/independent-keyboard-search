@@ -1,4 +1,4 @@
-/* JibunKey Search 用 Brave Search API プロキシ（Cloudflare Workers・無料枠想定）
+/* インディペンデントキーボードサーチ東京 用 Brave Search API プロキシ（Cloudflare Workers・無料枠想定）
  *
  * Brave Search API はCORSヘッダを返さないため、ブラウザから直接呼べません。
  * この小さなWorkersプロキシがサーバー側でキーを保持して中継します。
@@ -11,7 +11,7 @@
  *        BRAVE_API_KEY      = BraveのAPIキー（Secretとして登録）
  *        ALLOWED_ORIGIN     = https://tokyo10104184.github.io  （個人利用なら * でも可）
  *   4. 発行されたURL（例: https://jibunkey-brave-proxy.<account>.workers.dev）を
- *      JibunKey Search の「Web検索APIを設定 → Brave Search（プロキシ経由）→ プロキシURL」に貼る
+ *      インディペンデントキーボードサーチ東京 の「Web検索APIを設定 → Brave Search（プロキシ経由）→ プロキシURL」に貼る
  *   または wrangler を使う場合:
  *        npx wrangler secret put BRAVE_API_KEY
  *        npx wrangler deploy worker.js
