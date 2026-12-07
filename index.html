@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="GboardなどのOSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン。フリック入力・かな・ABC・記号レイアウト搭載。">
+  <meta name="description" content="GboardなどのOSキーボードに頼らず、サイト内の独立キーボードだけで検索できる検索エンジン。英語キーボードのローマ字変換（neko→ねこ）・かな・記号レイアウト搭載。">
   <meta name="theme-color" content="#4f46e5">
   <title>JibunKey Search — 独立キーボード検索エンジン</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -40,7 +40,7 @@
       <p>
         このページのキーボードだけで文字を打てます。
         スマホのOSキーボード（Gboardなど）は呼び出しません（<code>inputmode="none"</code>）。
-        物理キーボードもそのまま使えます。
+        英語キーボードでは <strong>neko → ねこ</strong> のようにローマ字で日本語が打て、物理キーボードもそのまま使えます。
       </p>
     </section>
 
@@ -50,7 +50,7 @@
         <span class="search-icon" aria-hidden="true">🔍</span>
         <!-- inputmode="none" が独立キーボードの鍵: 仮想キーボードを出さず、物理キーボードは動作する -->
         <input id="q" type="text" inputmode="none" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-               placeholder="下のキーボードで入力して検索…" aria-label="検索ワード" enterkeyhint="search">
+               placeholder="ABCで neko と打てば「ねこ」に変換…" aria-label="検索ワード" enterkeyhint="search">
         <button type="button" id="clearBtn" class="clear-btn" aria-label="検索ワードを消去" hidden>✕</button>
         <button type="submit" class="search-btn">検索</button>
       </form>
@@ -83,7 +83,7 @@
           <span id="sampleChips">
             <button type="button" class="chip" data-q="猫">猫</button>
             <button type="button" class="chip" data-q="東京">東京</button>
-            <button type="button" class="chip" data-q="フリック入力">フリック入力</button>
+            <button type="button" class="chip" data-q="ローマ字入力">ローマ字入力</button>
             <button type="button" class="chip" data-q="Hello">Hello</button>
             <button type="button" class="chip" data-q="2026">2026</button>
           </span>
@@ -95,12 +95,12 @@
     <section class="keyboard-panel" id="keyboardPanel" aria-label="独立キーボード">
       <div class="keyboard-head">
         <div class="layout-tabs" role="tablist" aria-label="キーボードレイアウト">
-          <button type="button" role="tab" data-layout="flick" class="active">フリック</button>
+          <button type="button" role="tab" data-layout="abc" class="active">ABC・ローマ字</button>
           <button type="button" role="tab" data-layout="kana">かな</button>
-          <button type="button" role="tab" data-layout="abc">ABC</button>
           <button type="button" role="tab" data-layout="123">123・記号</button>
         </div>
         <div class="keyboard-tools">
+          <button type="button" id="romajiToggle" class="romaji-toggle on" aria-pressed="true" aria-label="ローマ字変換を切る（英語をそのまま打つ）">あ ローマ字変換 ON</button>
           <label>サイズ
             <select id="kbSize" aria-label="キーボードサイズ">
               <option value="s">小</option>
@@ -113,12 +113,11 @@
       </div>
 
       <div id="keyboardWrap" class="keyboard-wrap size-m">
+        <div id="romajiPreview" class="romaji-preview" hidden role="status"></div>
         <div id="keyboard" class="keyboard"></div>
-        <div id="flickPreview" class="flick-preview" hidden></div>
-        <div id="flickChooser" class="flick-chooser" hidden role="dialog" aria-label="文字の候補"></div>
       </div>
       <p class="kb-help" id="kbHelp">
-        フリック：<strong>タップ＝真ん中</strong> / <strong>上下左右にフリック</strong>＝その方向の文字 / <strong>長押し</strong>＝候補一覧
+        ABC・ローマ字：<strong>neko → ねこ</strong> のようにローマ字で日本語が打てます（kyou→きょう、gakkou→がっこう）。英語をそのまま打ちたいときは「ローマ字変換OFF」。<strong>↑</strong>で英大文字。
       </p>
     </section>
     <div id="kbMiniBar" class="kb-mini" hidden>
@@ -165,17 +164,16 @@
 
   <dialog id="helpDialog" class="help-dialog">
     <h2>使い方</h2>
-    <h3>フリック入力</h3>
+    <h3>ローマ字変換（ABC・ローマ字）</h3>
     <ul>
-      <li>キーを<strong>タップ</strong>すると真ん中の文字（例：あ行なら「あ」）。</li>
-      <li>キーを<strong>上下左右にフリック</strong>すると、その方向の文字（あ→い→う→え→お）。</li>
-      <li><strong>長押し</strong>すると候補が一覧で出るので、選ぶだけでも打てます（PCのマウスでも可）。</li>
-      <li>「゛゜」は直前の文字に追加（か→が、は→ば→ぱ）。「小」は直前を小書き（つ→っ、や→ゃ）。</li>
+      <li>英語キーボードで <strong>neko</strong> と打てば「ねこ」。<strong>kyou→きょう</strong>、<strong>gakkou→がっこう</strong>、<strong>shinbun→しんぶん</strong>、<strong>chotto→ちょっと</strong> のように変換されます。</li>
+      <li>変換中の綴りはキーボード上の「変換中：ky → きゃ・きゅ…」に表示されます。確定はスペース／検索／記号キーなどで行われ、<strong>n</strong> だけ残った場合は「ん」になります。</li>
+      <li>「変換中」の削除は ⌫ でローマ字を1文字ずつ戻せます。</li>
+      <li>英語の単語をそのまま打ちたいときは <strong>ローマ字変換OFF</strong>（↑で大文字）。物理キーボード／Bluetoothキーボードでも同じローマ字変換が効きます。</li>
     </ul>
     <h3>その他のレイアウト</h3>
     <ul>
-      <li><strong>かな</strong>：五十音順に並んだタップ入力。</li>
-      <li><strong>ABC</strong>：英語QWERTY（↑で大文字、もう一度で固定）。</li>
+      <li><strong>かな</strong>：五十音順に並んだタップ入力。「゛゜」は直前の文字に追加（か→が、は→ば→ぱ）。「小」は直前を小書き（つ→っ、や→ゃ）。</li>
       <li><strong>123・記号</strong>：数字と記号。</li>
     </ul>
     <h3>OSキーボードとの関係</h3>

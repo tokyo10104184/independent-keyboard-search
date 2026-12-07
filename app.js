@@ -389,6 +389,10 @@
 
   /* ---------- 検索実行 ---------- */
   function performSearch(rawQ) {
+    // 物理キーボードのEnter等で来た場合も、変換中のローマ字を先に確定させる
+    if (window.JibunKeyKeyboard && window.JibunKeyKeyboard.flushRomaji) {
+      window.JibunKeyKeyboard.flushRomaji();
+    }
     var q = (rawQ != null ? rawQ : input.value).trim();
     if (!q) {
       resultsStatus.textContent = '検索ワードを入れてください。';

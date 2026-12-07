@@ -1,15 +1,151 @@
 /* 独立キーボード本体。
    OSキーボード(Gboard等)には一切依存せず、ポインタ操作だけで
-   検索欄へ文字を挿入する。ハンドラ経由で app.js と連携する。 */
+   検索欄へ文字を挿入する。
+   ABCレイアウトではローマ字→かな変換（ワープロローマ字入力）が可能。
+   例: neko → ねこ / kyou → きょう / gakkou → がっこう */
 (function () {
   'use strict';
 
   var handlers = {};
-  var layout = 'flick';
+  var layout = 'abc'; // 既定は英語キーボード（ローマ字変換つき）
   var shiftMode = 0; // 0=小文字, 1=次だけ大文字, 2=固定
-  var kbEl, wrapEl, previewEl, chooserEl, helpEl;
+  var romajiMode = true; // ローマ字変換ON/OFF
+  var romajiBuffer = ''; // 変換中のローマ字（部分一致で保留中）
+  var kbEl, previewEl, helpEl, romajiToggleEl;
 
-  /* ---------- 濁点・小書き変換 ---------- */
+  var ROMAJI_PREF_KEY = 'jibunkey:romaji';
+
+  /* ---------- ローマ字→かな変換テーブル ---------- */
+  // 母音 a i u e o 順に並べる（プレビュー候補の並び用）
+  var ROMAJI = {
+    // 4文字・特殊
+    'tchi': 'っち',
+    // 3文字
+    'kya': 'きゃ', 'kyi': 'きぃ', 'kyu': 'きゅ', 'kyo': 'きょ', 'kye': 'きぇ',
+    'sha': 'しゃ', 'shi': 'し', 'shu': 'しゅ', 'she': 'しぇ', 'sho': 'しょ',
+    'sya': 'しゃ', 'syu': 'しゅ', 'syo': 'しょ',
+    'cha': 'ちゃ', 'chi': 'ち', 'chu': 'ちゅ', 'che': 'ちぇ', 'cho': 'ちょ',
+    'tya': 'ちゃ', 'tyi': 'ちぃ', 'tyu': 'ちゅ', 'tyo': 'ちょ',
+    'cya': 'ちゃ', 'cyu': 'ちゅ', 'cyo': 'ちょ',
+    'nya': 'にゃ', 'nyu': 'にゅ', 'nyo': 'にょ',
+    'hya': 'ひゃ', 'hyu': 'ひゅ', 'hyo': 'ひょ',
+    'mya': 'みゃ', 'myu': 'みゅ', 'myo': 'みょ',
+    'rya': 'りゃ', 'ryu': 'りゅ', 'ryo': 'りょ',
+    'gya': 'ぎゃ', 'gyu': 'ぎゅ', 'gyo': 'ぎょ',
+    'jya': 'じゃ', 'jyu': 'じゅ', 'jyo': 'じょ',
+    'zya': 'じゃ', 'zyu': 'じゅ', 'zyo': 'じょ',
+    'dya': 'ぢゃ', 'dyu': 'ぢゅ', 'dyo': 'ぢょ',
+    'bya': 'びゃ', 'byu': 'びゅ', 'byo': 'びょ',
+    'pya': 'ぴゃ', 'pyu': 'ぴゅ', 'pyo': 'ぴょ',
+    'tsu': 'つ', 'tse': 'つぇ',
+    'fwa': 'ふぁ', 'fwi': 'ふぃ', 'fwu': 'ふ', 'fwe': 'ふぇ', 'fwo': 'ふぉ',
+    'lya': 'ゃ', 'lyu': 'ゅ', 'lyo': 'ょ',
+    'xya': 'ゃ', 'xyu': 'ゅ', 'xyo': 'ょ',
+    'ltu': 'っ', 'xtu': 'っ'
+    // 2文字以下は下の表で定義
+  };
+  var ROMAJI2 = {
+    'ka': 'か', 'ki': 'き', 'ku': 'く', 'ke': 'け', 'ko': 'こ',
+    'sa': 'さ', 'si': 'し', 'su': 'す', 'se': 'せ', 'so': 'そ',
+    'ta': 'た', 'ti': 'ち', 'tu': 'つ', 'te': 'て', 'to': 'と',
+    'na': 'な', 'ni': 'に', 'nu': 'ぬ', 'ne': 'ね', 'no': 'の',
+    'ha': 'は', 'hi': 'ひ', 'hu': 'ふ', 'he': 'へ', 'ho': 'ほ',
+    'ma': 'ま', 'mi': 'み', 'mu': 'む', 'me': 'め', 'mo': 'も',
+    'ya': 'や', 'yi': 'いぃ', 'yu': 'ゆ', 'ye': 'いぇ', 'yo': 'よ',
+    'ra': 'ら', 'ri': 'り', 'ru': 'る', 're': 'れ', 'ro': 'ろ',
+    'wa': 'わ', 'wi': 'うぃ', 'wu': 'う', 'we': 'うぇ', 'wo': 'を',
+    'ga': 'が', 'gi': 'ぎ', 'gu': 'ぐ', 'ge': 'げ', 'go': 'ご',
+    'za': 'ざ', 'zi': 'じ', 'zu': 'ず', 'ze': 'ぜ', 'zo': 'ぞ',
+    'da': 'だ', 'di': 'ぢ', 'du': 'づ', 'de': 'で', 'do': 'ど',
+    'ba': 'ば', 'bi': 'び', 'bu': 'ぶ', 'be': 'べ', 'bo': 'ぼ',
+    'pa': 'ぱ', 'pi': 'ぴ', 'pu': 'ぷ', 'pe': 'ぺ', 'po': 'ぽ',
+    'ja': 'じゃ', 'ji': 'じ', 'ju': 'じゅ', 'je': 'じぇ', 'jo': 'じょ',
+    'fa': 'ふぁ', 'fi': 'ふぃ', 'fu': 'ふ', 'fe': 'ふぇ', 'fo': 'ふぉ',
+    'va': 'ゔぁ', 'vi': 'ゔぃ', 'vu': 'ゔ', 've': 'ゔぇ', 'vo': 'ゔぉ',
+    'la': 'ぁ', 'li': 'ぃ', 'lu': 'ぅ', 'le': 'ぇ', 'lo': 'ぉ',
+    'xa': 'ぁ', 'xi': 'ぃ', 'xu': 'ぅ', 'xe': 'ぇ', 'xo': 'ぉ'
+  };
+  var ROMAJI1 = { 'a': 'あ', 'i': 'い', 'u': 'う', 'e': 'え', 'o': 'お' };
+  for (var k3 in ROMAJI) { /* 3文字以上テーブル */ }
+  var ROMAJI_KEYS = Object.keys(ROMAJI).concat(Object.keys(ROMAJI2));
+
+  function isPrefixOfKey(s) {
+    for (var i = 0; i < ROMAJI_KEYS.length; i++) {
+      if (ROMAJI_KEYS[i].length > s.length && ROMAJI_KEYS[i].indexOf(s) === 0) return true;
+    }
+    return false;
+  }
+
+  /* ローマ字列をかなへ変換する。
+     final=false: 途中で終わる不完全な綴りは pending に残す（変換中）。
+     final=true : 残りを確定する（n→ん、変換できない文字はそのまま）。 */
+  function convertRomaji(s, final) {
+    var out = '';
+    var i = 0;
+    var CONSONANTS = 'bcdfghjklmpqrstvwxyz';
+    while (i < s.length) {
+      var rest = s.slice(i);
+
+      // 「ん」の処理: n の次が子音・終端(確定時)・n のとき
+      if (rest.charAt(0) === 'n') {
+        if (rest.length === 1) {
+          if (final) { out += 'ん'; i += 1; continue; }
+          break; // な行かんか保留
+        }
+        var nxt = rest.charAt(1);
+        if (nxt === 'n' || (CONSONANTS.indexOf(nxt) !== -1 && nxt !== 'y')) {
+          out += 'ん'; i += 1; continue;
+        }
+        // 母音 or y の場合は na / nya 等として下で処理
+      }
+
+      // 促音「っ」: 同じ子音の重なり（kk→っk, tch→…は tchi 表で対応）
+      if (rest.length >= 2 && rest.charAt(0) === rest.charAt(1) &&
+          CONSONANTS.indexOf(rest.charAt(0)) !== -1 && rest.charAt(0) !== 'n') {
+        out += 'っ'; i += 1; continue;
+      }
+
+      // 最長一致（4→3→2→1文字）
+      var matched = null, mlen = 0;
+      var lens = [3, 2, 1];
+      if (rest.length >= 4 && ROMAJI[rest.slice(0, 4)]) { matched = ROMAJI[rest.slice(0, 4)]; mlen = 4; }
+      if (!matched) {
+        for (var li = 0; li < lens.length; li++) {
+          var L = lens[li];
+          if (rest.length < L) continue;
+          var cand = rest.slice(0, L);
+          var hit = L === 3 ? ROMAJI[cand] : (L === 2 ? ROMAJI2[cand] : ROMAJI1[cand]);
+          if (hit) { matched = hit; mlen = L; break; }
+        }
+      }
+      if (matched) { out += matched; i += mlen; continue; }
+
+      // 変換できない残り
+      if (!final && (isPrefixOfKey(rest) || rest.length === 1)) {
+        break; // 次の文字で決まるので保留（k, ky, sh, n, tchi途中 など）
+      }
+      // 子音+子音など、ローマ字として成立しない並びは1文字ずつ素通し（英語フォールバック）
+      out += rest.charAt(0);
+      i += 1;
+    }
+    return { out: out, pending: s.slice(i) };
+  }
+
+  function romajiCandidates(pending) {
+    if (!pending) return '';
+    if (pending === 'n') return 'ん / な行';
+    var found = [];
+    var all = {};
+    for (var b in ROMAJI2) all[b] = ROMAJI2[b];
+    for (var a in ROMAJI) all[a] = ROMAJI[a];
+    for (var key in all) {
+      if (key.indexOf(pending) === 0 && key.length > pending.length) found.push(all[key]);
+      if (found.length >= 4) break;
+    }
+    return found.join('・');
+  }
+
+  /* ---------- 濁点・小書き変換（かなレイアウト用） ---------- */
   var VOICE_CYCLES = [
     ['か', 'が'], ['き', 'ぎ'], ['く', 'ぐ'], ['け', 'げ'], ['こ', 'ご'],
     ['さ', 'ざ'], ['し', 'じ'], ['す', 'ず'], ['せ', 'ぜ'], ['そ', 'ぞ'],
@@ -28,7 +164,6 @@
     'ア': 'ァ', 'イ': 'ィ', 'ウ': 'ゥ', 'エ': 'ェ', 'オ': 'ォ',
     'ヤ': 'ャ', 'ユ': 'ュ', 'ヨ': 'ョ', 'ツ': 'ッ', 'ワ': 'ヮ'
   };
-
   function applyDakuten(ch) {
     for (var i = 0; i < VOICE_CYCLES.length; i++) {
       var idx = VOICE_CYCLES[i].indexOf(ch);
@@ -43,31 +178,6 @@
   }
 
   /* ---------- レイアウト定義 ---------- */
-  // フリック: center=タップ, up/right/down/left=フリック方向
-  var FLICK_ROWS = [
-    [
-      { main: 'あ', v: { up: 'い', right: 'う', down: 'え', left: 'お' } },
-      { main: 'か', v: { up: 'き', right: 'く', down: 'け', left: 'こ' } },
-      { main: 'さ', v: { up: 'し', right: 'す', down: 'せ', left: 'そ' } }
-    ],
-    [
-      { main: 'た', v: { up: 'ち', right: 'つ', down: 'て', left: 'と' } },
-      { main: 'な', v: { up: 'に', right: 'ぬ', down: 'ね', left: 'の' } },
-      { main: 'は', v: { up: 'ひ', right: 'ふ', down: 'へ', left: 'ほ' } }
-    ],
-    [
-      { main: 'ま', v: { up: 'み', right: 'む', down: 'め', left: 'も' } },
-      { main: 'や', v: { up: 'ゆ', right: 'よ' } },
-      { main: 'ら', v: { up: 'り', right: 'る', down: 'れ', left: 'ろ' } }
-    ],
-    [
-      { main: 'わ', v: { up: 'を', right: 'ん', down: 'ー' } },
-      { special: 'dakuten', label: '゛゜' },
-      { special: 'small', label: '小' }
-    ]
-  ];
-
-  // かな: 五十音順
   var KANA_ROWS = [
     ['あ', 'か', 'さ', 'た', 'な', 'は', 'ま', 'や', 'ら', 'わ'],
     ['い', 'き', 'し', 'ち', 'に', 'ひ', 'み', 'り', 'ゐ', ''],
@@ -91,11 +201,85 @@
   ];
 
   var HELP_TEXTS = {
-    flick: 'フリック：<strong>タップ＝真ん中</strong> / <strong>上下左右にフリック</strong>＝その方向の文字 / <strong>長押し</strong>＝候補一覧',
     kana: 'かな：五十音順のタップ入力。「゛゜」で濁点、「小」で小書き（っ・ゃ等）に変換できます。',
-    abc: 'ABC：英語QWERTY。「↑」で次だけ大文字、もう一度で大文字固定です。',
+    abc: 'ABC・ローマ字：<strong>neko → ねこ</strong> のようにローマ字で日本語が打てます（kyou→きょう、gakkou→がっこう）。英語をそのまま打ちたいときは「ローマ字変換OFF」。<strong>↑</strong>で英大文字。',
     '123': '123・記号：数字と記号の一覧です。'
   };
+
+  /* ---------- 基本挿入 ---------- */
+  function insertChar(ch) {
+    if (handlers.insert) handlers.insert(ch);
+  }
+  // 変換中ローマ字を確定してから挿入する版（記号・かなキー用）
+  function insertWithFlush(ch) {
+    flushRomaji();
+    insertChar(ch);
+  }
+
+  function updatePreview() {
+    if (!previewEl) return;
+    if (!romajiMode || !romajiBuffer) { previewEl.hidden = true; previewEl.innerHTML = ''; return; }
+    var cand = romajiCandidates(romajiBuffer);
+    previewEl.innerHTML = '';
+    var s1 = document.createElement('span');
+    s1.textContent = '変換中：';
+    var b = document.createElement('b');
+    b.textContent = romajiBuffer;
+    var s2 = document.createElement('span');
+    s2.textContent = cand ? ' → ' + cand + ' …' : ' …';
+    previewEl.appendChild(s1);
+    previewEl.appendChild(b);
+    previewEl.appendChild(s2);
+    previewEl.hidden = false;
+  }
+
+  /* ローマ字1文字を入力する（画面キーボード・物理キーボード共通） */
+  function feedRomaji(letter) {
+    romajiBuffer += letter.toLowerCase();
+    var r = convertRomaji(romajiBuffer, false);
+    romajiBuffer = r.pending;
+    if (r.out) insertChar(r.out);
+    updatePreview();
+  }
+
+  /* 変換中のローマ字を確定する。n→ん、それ以外は残った綴りをそのまま入れる */
+  function flushRomaji() {
+    if (!romajiBuffer) return;
+    var r = convertRomaji(romajiBuffer, true);
+    romajiBuffer = '';
+    updatePreview();
+    if (r.out) insertChar(r.out);
+  }
+
+  function handleBackspace() {
+    if (romajiMode && romajiBuffer) {
+      romajiBuffer = romajiBuffer.slice(0, -1);
+      updatePreview();
+    } else if (handlers.backspace) {
+      handlers.backspace();
+    }
+  }
+
+  function handleSpace() {
+    flushRomaji();
+    insertChar(' ');
+  }
+
+  /* ---------- ローマ字変換ON/OFF ---------- */
+  function applyRomajiMode(on, save) {
+    if (!on) flushRomaji();
+    romajiMode = on;
+    if (romajiToggleEl) {
+      romajiToggleEl.textContent = on ? 'あ ローマ字変換 ON' : 'ABC ローマ字変換 OFF';
+      romajiToggleEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+      romajiToggleEl.classList.toggle('on', on);
+      romajiToggleEl.setAttribute('aria-label', on ? 'ローマ字変換を切る（英語をそのまま打つ）' : 'ローマ字変換を入れる（neko→ねこ）');
+    }
+    updatePreview();
+    if (save) {
+      try { localStorage.setItem(ROMAJI_PREF_KEY, on ? '1' : '0'); } catch (e) {}
+    }
+  }
 
   /* ---------- キー生成 ---------- */
   function makeKey(label, opts) {
@@ -106,12 +290,10 @@
     b.textContent = label;
     if (opts.aria) b.setAttribute('aria-label', opts.aria);
     if (opts.fontSize) b.style.fontSize = opts.fontSize;
-    if (opts.flick) attachFlick(b, opts.flick);
-    else if (opts.onPress) attachPress(b, opts.onPress, opts.repeat);
+    if (opts.onPress) attachPress(b, opts.onPress, opts.repeat);
     return b;
   }
 
-  // 通常キー: pointerdownですぐ打つ（連打も速い）。キーボード操作(detail=0)のEnterでも打てる。
   function attachPress(el, fn, repeat) {
     var timer = null, interval = null;
     function stop() { clearTimeout(timer); clearInterval(interval); timer = interval = null; }
@@ -130,143 +312,30 @@
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
 
-  function insertChar(ch) {
-    if (handlers.insert) handlers.insert(ch);
-  }
-
-  /* ---------- フリック ---------- */
-  function flickHintSpans(keyData) {
-    var frag = document.createDocumentFragment();
-    var arrows = { up: '↑', right: '→', down: '↓', left: '←' };
-    ['up', 'right', 'down', 'left'].forEach(function (dir) {
-      var ch = keyData.v && keyData.v[dir];
-      if (!ch) return;
-      var s = document.createElement('span');
-      s.className = 'dir ' + dir;
-      s.textContent = arrows[dir] + ch;
-      frag.appendChild(s);
-    });
-    return frag;
-  }
-
-  function showPreview(keyEl, ch, dx, dy) {
-    if (!previewEl || !wrapEl) return;
-    var kr = keyEl.getBoundingClientRect();
-    var wr = wrapEl.getBoundingClientRect();
-    previewEl.textContent = ch;
-    previewEl.style.left = (kr.left - wr.left + kr.width / 2 + (dx || 0) * 0.35) + 'px';
-    previewEl.style.top = (kr.top - wr.top + (dy || 0) * 0.35) + 'px';
-    previewEl.hidden = false;
-  }
-  function hidePreview() { if (previewEl) previewEl.hidden = true; }
-
-  function openChooser(keyData, keyEl) {
-    if (!chooserEl) return;
-    chooserEl.innerHTML = '';
-    var label = document.createElement('div');
-    label.className = 'fc-label';
-    label.textContent = '選ぶ（タップで入力）';
-    chooserEl.appendChild(label);
-    var items = [['', keyData.main, '真ん中']];
-    var dirs = [['up', '上'], ['right', '右'], ['down', '下'], ['left', '左']];
-    dirs.forEach(function (d) {
-      var ch = keyData.v && keyData.v[d[0]];
-      if (ch) items.push([d[0], ch, d[1]]);
-    });
-    items.forEach(function (it) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = it[1];
-      b.setAttribute('aria-label', it[2] + 'の「' + it[1] + '」');
-      b.addEventListener('click', function () {
-        chooserEl.hidden = true;
-        insertChar(it[1]);
-      });
-      chooserEl.appendChild(b);
-    });
-    chooserEl.hidden = false;
-    var closeOnOutside = function (e) {
-      if (!chooserEl.contains(e.target) && e.target !== keyEl) {
-        chooserEl.hidden = true;
-        document.removeEventListener('pointerdown', closeOnOutside, true);
-      }
-    };
-    setTimeout(function () { document.addEventListener('pointerdown', closeOnOutside, true); }, 350);
-  }
-
-  function attachFlick(el, keyData) {
-    el.classList.add('flick');
-    el.appendChild(flickHintSpans(keyData));
-    var sx = 0, sy = 0, longTimer = null, longFired = false, curDir = null, activeId = null;
-
-    function dirChar(dir) {
-      if (!dir) return keyData.main;
-      return (keyData.v && keyData.v[dir]) || keyData.main;
-    }
-    function clearLong() { if (longTimer) { clearTimeout(longTimer); longTimer = null; } }
-
-    el.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      activeId = e.pointerId;
-      try { el.setPointerCapture(e.pointerId); } catch (err) {}
-      sx = e.clientX; sy = e.clientY; curDir = null; longFired = false;
-      el.classList.add('pressed');
-      showPreview(el, keyData.main, 0, 0);
-      clearLong();
-      longTimer = setTimeout(function () {
-        longFired = true;
-        hidePreview();
-        el.classList.remove('pressed');
-        openChooser(keyData, el);
-      }, 480);
-    });
-    el.addEventListener('pointermove', function (e) {
-      if (e.pointerId !== activeId || longFired) return;
-      var dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.hypot(dx, dy) < 22) { curDir = null; showPreview(el, keyData.main, 0, 0); return; }
-      curDir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      el.classList.remove('pressed');
-      showPreview(el, dirChar(curDir), dx, dy);
-    });
-    function finish(e, cancel) {
-      if (e.pointerId !== activeId) return;
-      activeId = null;
-      clearLong();
-      el.classList.remove('pressed');
-      hidePreview();
-      if (cancel || longFired) return;
-      insertChar(dirChar(curDir));
-    }
-    el.addEventListener('pointerup', function (e) { finish(e, false); });
-    el.addEventListener('pointercancel', function (e) { finish(e, true); });
-    el.addEventListener('click', function (e) { if (e.detail === 0) insertChar(keyData.main); });
-    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  }
-
   /* ---------- 共通下段（スペース/削除/検索） ---------- */
   function bottomRow(extraKeys) {
     var row = document.createElement('div');
     row.className = 'kb-row';
     (extraKeys || []).forEach(function (k) { row.appendChild(k); });
     row.appendChild(makeKey('␣ スペース', {
-      cls: 'space', aria: 'スペース',
-      onPress: function () { insertChar(' '); }
+      cls: 'space', aria: 'スペース（変換中は確定してからスペース）',
+      onPress: handleSpace
     }));
     row.appendChild(makeKey('⌫', {
-      cls: 'action', aria: '1文字削除（長押しで連続削除）',
-      onPress: function () { if (handlers.backspace) handlers.backspace(); },
+      cls: 'action', aria: '1文字削除（変換中はローマ字を1文字削除／長押しで連続削除）',
+      onPress: handleBackspace,
       repeat: true
     }));
     row.appendChild(makeKey('検索 ↵', {
       cls: 'search-key', aria: '検索する',
-      onPress: function () { if (handlers.submit) handlers.submit(); }
+      onPress: function () { flushRomaji(); if (handlers.submit) handlers.submit(); }
     }));
     return row;
   }
 
   function punctKeys(chars) {
     return chars.map(function (c) {
-      return makeKey(c, { onPress: function () { insertChar(c); } });
+      return makeKey(c, { onPress: (function (ch) { return function () { insertWithFlush(ch); }; })(c) });
     });
   }
 
@@ -275,6 +344,7 @@
       aria: '直前の文字に濁点・半濁点をつける',
       fontSize: fontSize,
       onPress: function () {
+        flushRomaji();
         if (handlers.transformLast) handlers.transformLast(applyDakuten);
       }
     });
@@ -284,29 +354,13 @@
       aria: '直前の文字を小書きにする',
       fontSize: fontSize,
       onPress: function () {
+        flushRomaji();
         if (handlers.transformLast) handlers.transformLast(applySmall);
       }
     });
   }
 
   /* ---------- レイアウト描画 ---------- */
-  function renderFlick() {
-    FLICK_ROWS.forEach(function (rowData) {
-      var row = document.createElement('div');
-      row.className = 'kb-row';
-      rowData.forEach(function (k) {
-        if (k.special === 'dakuten') row.appendChild(dakutenKey());
-        else if (k.special === 'small') row.appendChild(smallKey());
-        else {
-          var key = makeKey(k.main, { flick: k, aria: k.main + '行（フリック入力）' });
-          row.appendChild(key);
-        }
-      });
-      kbEl.appendChild(row);
-    });
-    kbEl.appendChild(bottomRow(punctKeys(['、', '。'])));
-  }
-
   function renderKana() {
     KANA_ROWS.forEach(function (rowData) {
       var row = document.createElement('div');
@@ -315,11 +369,27 @@
         if (!ch) { var sp = document.createElement('span'); sp.className = 'key'; sp.style.visibility = 'hidden'; sp.setAttribute('aria-hidden', 'true'); row.appendChild(sp); return; }
         if (ch === '゛゜S') { row.appendChild(dakutenKey('1rem')); return; }
         if (ch === '小S') { row.appendChild(smallKey('1rem')); return; }
-        row.appendChild(makeKey(ch, { fontSize: '1.05rem', onPress: (function (c) { return function () { insertChar(c); }; })(ch) }));
+        row.appendChild(makeKey(ch, { fontSize: '1.05rem', onPress: (function (c) { return function () { insertWithFlush(c); }; })(ch) }));
       });
       kbEl.appendChild(row);
     });
     kbEl.appendChild(bottomRow([]));
+  }
+
+  function pressLetter(ch) {
+    // ch: 表示ラベル（大文字モード時は大文字）
+    if (romajiMode && shiftMode === 0) {
+      feedRomaji(ch);
+      return;
+    }
+    if (romajiMode && shiftMode > 0) {
+      // シフト時は英語大文字として直接入れる
+      flushRomaji();
+      insertChar(ch.toUpperCase());
+    } else {
+      insertChar(shiftMode > 0 ? ch.toUpperCase() : ch);
+    }
+    if (shiftMode === 1) { shiftMode = 0; render(); }
   }
 
   function renderAbc() {
@@ -332,6 +402,7 @@
           cls: 'action' + (shiftMode ? ' shift-on' : ''),
           aria: shiftMode === 2 ? '大文字固定を解除' : (shiftMode === 1 ? '大文字（次で解除）' : '大文字にする'),
           onPress: function () {
+            flushRomaji();
             shiftMode = (shiftMode + 1) % 3;
             render();
           }
@@ -341,17 +412,12 @@
       rowData.forEach(function (ch) {
         var label = upper ? ch.toUpperCase() : ch;
         row.appendChild(makeKey(label, {
-          aria: label,
-          onPress: (function (c) {
-            return function () {
-              insertChar(c);
-              if (shiftMode === 1) { shiftMode = 0; render(); }
-            };
-          })(label)
+          aria: (romajiMode && !upper) ? ch + '（ローマ字変換）' : label,
+          onPress: (function (c) { return function () { pressLetter(c); }; })(ch)
         }));
       });
       if (ri === 2) {
-        row.appendChild(makeKey('？', { onPress: function () { insertChar('?'); } }));
+        row.appendChild(makeKey('？', { onPress: function () { insertWithFlush('?'); } }));
       }
       kbEl.appendChild(row);
     });
@@ -365,7 +431,7 @@
       rowData.forEach(function (ch) {
         row.appendChild(makeKey(ch, {
           fontSize: '1.05rem',
-          onPress: (function (c) { return function () { insertChar(c); }; })(ch)
+          onPress: (function (c) { return function () { insertWithFlush(c); }; })(ch)
         }));
       });
       kbEl.appendChild(row);
@@ -379,15 +445,14 @@
   function render() {
     if (!kbEl) return;
     kbEl.innerHTML = '';
-    hidePreview();
-    if (chooserEl) chooserEl.hidden = true;
-    if (layout === 'flick') renderFlick();
-    else if (layout === 'kana') renderKana();
-    else if (layout === 'abc') renderAbc();
-    else renderSymbols();
+    if (layout === 'kana') renderKana();
+    else if (layout === '123') renderSymbols();
+    else renderAbc();
+    updatePreview();
   }
 
   function setLayout(next) {
+    flushRomaji();
     layout = next;
     document.querySelectorAll('.layout-tabs button').forEach(function (b) {
       var on = b.getAttribute('data-layout') === next;
@@ -398,19 +463,75 @@
     render();
   }
 
+  /* ---------- 物理キーボードをローマ字変換に乗せる ---------- */
+  function bindPhysicalKeyboard(inputEl) {
+    if (!inputEl) return;
+    inputEl.addEventListener('keydown', function (e) {
+      if (!romajiMode) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        e.preventDefault();
+        feedRomaji(e.key);
+      } else if (e.key === 'Backspace') {
+        if (romajiBuffer) { e.preventDefault(); handleBackspace(); }
+      } else if (e.key === ' ') {
+        if (romajiBuffer) { e.preventDefault(); handleSpace(); }
+      } else if (e.key === 'Escape') {
+        romajiBuffer = '';
+        updatePreview();
+      } else if (e.key.indexOf('Arrow') === 0 || e.key === 'Home' || e.key === 'End') {
+        flushRomaji();
+      }
+    });
+    // カーソル位置をタップで変えたら、変換中を確定させてから移動させる
+    inputEl.addEventListener('pointerdown', function () { flushRomaji(); });
+  }
+
   function init(h) {
     handlers = h || {};
     kbEl = document.getElementById('keyboard');
-    wrapEl = document.getElementById('keyboardWrap');
-    previewEl = document.getElementById('flickPreview');
-    chooserEl = document.getElementById('flickChooser');
+    previewEl = document.getElementById('romajiPreview');
     helpEl = document.getElementById('kbHelp');
+    romajiToggleEl = document.getElementById('romajiToggle');
+
+    var saved = null;
+    try { saved = localStorage.getItem(ROMAJI_PREF_KEY); } catch (e) {}
+    if (saved !== null) romajiMode = saved === '1';
+
+    if (romajiToggleEl) {
+      romajiToggleEl.addEventListener('click', function () {
+        applyRomajiMode(!romajiMode, true);
+        render();
+      });
+    }
+    applyRomajiMode(romajiMode, false);
+
     document.querySelectorAll('.layout-tabs button').forEach(function (b) {
       b.addEventListener('click', function () { setLayout(b.getAttribute('data-layout')); });
       if (b.getAttribute('data-layout') === layout) b.classList.add('active');
     });
+
+    bindPhysicalKeyboard(document.getElementById('q'));
     setLayout(layout);
   }
 
-  window.JibunKeyKeyboard = { init: init, setLayout: setLayout };
+  var api = {
+    init: init,
+    setLayout: setLayout,
+    flushRomaji: flushRomaji,
+    isRomajiMode: function () { return romajiMode; },
+    _convertRomaji: convertRomaji, // テスト用
+    _feedSimulate: function (str) {
+      var out = '', buf = '';
+      for (var i = 0; i < str.length; i++) {
+        buf += str[i].toLowerCase();
+        var r = convertRomaji(buf, false);
+        out += r.out; buf = r.pending;
+      }
+      var f = convertRomaji(buf, true);
+      return out + f.out;
+    }
+  };
+  if (typeof window !== 'undefined') window.JibunKeyKeyboard = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
